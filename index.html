@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="theme-color" content="#04070d" />
+<title>noel.js — Christmas Eve</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Great+Vibes&display=swap" />
+<style>
+  :root{
+    --col-code:rgba(206,217,232,.78);
+    --col-num:rgba(126,140,158,.60);
+    --col-title:rgba(240,245,252,.96);
+    --col-ctrl:rgba(226,234,245,.84);
+    --fs-code: clamp(9px, 1.34vh, 17px);
+    --lh-code: clamp(15px, 2.72vh, 31px);
+    --fs-title: clamp(11px, 1.74vh, 22px);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;background:#000;overflow:hidden;-webkit-tap-highlight-color:transparent}
+  canvas#c{position:fixed;inset:0;display:block;width:100%;height:100%}
+  #vig{position:fixed;inset:0;pointer-events:none;
+       background:radial-gradient(125% 95% at 50% 46%, rgba(0,0,0,0) 40%, rgba(0,0,0,.30) 74%, rgba(0,0,0,.60) 100%);}
+  #ui{position:fixed;inset:0;pointer-events:none;
+      font-family:"SF Mono","Menlo","Consolas","Roboto Mono",ui-monospace,"PingFang SC","Microsoft YaHei",monospace;
+      color:#dce6f3;opacity:0;transition:opacity 1.1s ease-out}
+  #ui.in{opacity:1}
+
+  #topline{position:absolute;left:0;right:0;top:4.2%;height:1px;
+    background:linear-gradient(90deg,rgba(190,205,225,0),rgba(198,214,234,.22) 9%,rgba(198,214,234,.17) 60%,rgba(198,214,234,.02) 100%);}
+
+  #brand{position:absolute;left:2.95%;top:19.4%;display:flex;align-items:flex-end;gap:.5em}
+  #brand .name{font-size:var(--fs-title);font-weight:700;letter-spacing:.015em;color:var(--col-title);
+               text-shadow:0 0 20px rgba(180,208,255,.18)}
+  #brand .spark{font-size:calc(var(--fs-title)*.6);color:rgba(226,238,255,.72);transform:translateY(-.14em)}
+
+  #rule{position:absolute;left:2.95%;top:calc(19.4% + var(--fs-title)*1.9);width:min(25vw,360px);height:1px;
+        background:linear-gradient(90deg,rgba(208,220,236,.40),rgba(208,220,236,.26) 45%,rgba(208,220,236,.04) 100%);}
+
+  #code{position:absolute;left:2.95%;top:24.4%;width:min(46vw,580px);
+        font-size:var(--fs-code);line-height:var(--lh-code);letter-spacing:.012em}
+  .ln{display:flex;white-space:pre;align-items:baseline}
+  .ln .no{flex:0 0 2.7em;color:var(--col-num);font-variant-numeric:tabular-nums}
+  .ln .src{color:var(--col-code)}
+  .ln.on .src{color:rgba(226,235,248,.92)}
+  .ln.cur::after{content:"";display:inline-block;width:.46em;height:1.04em;margin-left:.13em;
+        background:rgba(228,238,252,.55);transform:translateY(.17em);animation:blink 1.05s steps(1,end) infinite}
+  @keyframes blink{0%,48%{opacity:.9}49%,100%{opacity:0}}
+
+  #controls{position:absolute;right:2.85%;top:7.1%;display:flex;gap:1.85em;pointer-events:auto;
+            font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif}
+  #controls button{background:none;border:0;padding:0;color:var(--col-ctrl);cursor:pointer;
+            font-size:clamp(10px,1.36vh,15px);letter-spacing:.16em;font-family:inherit;
+            opacity:.9;transition:opacity .25s,text-shadow .25s;white-space:nowrap}
+  #controls button:hover{opacity:1;text-shadow:0 0 12px rgba(200,225,255,.5)}
+  #controls button.dim{opacity:.42}
+
+  @media (max-aspect-ratio: 1/1){
+    #code{left:4.6%;top:auto;bottom:3.4%;width:66vw;font-size:8.2px;line-height:13.2px;
+          padding:7px 8px 6px;border-radius:5px;
+          background:linear-gradient(90deg,rgba(3,7,13,.90),rgba(3,7,13,.84));
+          text-shadow:0 1px 3px rgba(0,0,0,.95)}
+    .ln .no{flex:0 0 2.4em}
+    #brand{top:13.6%;left:5%}
+    #rule{top:calc(13.6% + var(--fs-title)*1.9);width:52vw}
+    #controls{top:5.4%;right:5.5%;gap:1.1em}
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="vig"></div>
+<div id="ui">
+  <div id="topline"></div>
+  <div id="brand"><span class="name">noel.js</span><span class="spark">✦</span></div>
+  <div id="rule"></div>
+  <div id="code"></div>
+  <div id="controls">
+    <button id="btnSound">轻点开声</button>
+    <button id="btnReplay">重播动画</button>
+  </div>
+</div>
+
+
+
+<script type="module">
+import * as THREE from 'https://fastly.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
+
+/* ============================ 工具 ============================ */
+const $ = (s) => document.querySelector(s);
+const TAU = Math.PI * 2;
+const rr = (a, b) => a + Math.random() * (b - a);
+const clamp01 = (v) => v < 0 ? 0 : (v > 1 ? 1 : v);
+const smooth = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+
+const params = new URLSearchParams(location.search);
+let FROZEN = params.has('t') ? parseFloat(params.get('t')) : null;
+if (FROZEN === null) {
+  const hm = location.hash.match(/^#(\d+(\.\d+)?)$/);
+  if (hm) FROZEN = parseFloat(hm[1]);
+}
+const NO_BLOOM = params.has('nobloom');
+
+const canvas = $('#c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.autoClear = false;
+
+const scene = new THREE.Scene();
+const FOV = 32;
+const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.1, 400);
+const CAM_Y = 6.5, CAM_DIST = 32.0;
+
+const overlay = new THREE.Scene();
+const ortho = new THREE.OrthographicCamera(0, 1, 0, 1, -1000, 1000);
+
+/* ============================ 纹理 ============================ */
+function makeDot(size, core) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(core, 'rgba(255,255,255,0.94)');
+  grd.addColorStop(0.40, 'rgba(255,255,255,0.30)');
+  grd.addColorStop(0.70, 'rgba(255,255,255,0.06)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd; g.beginPath(); g.arc(size / 2, size / 2, size / 2, 0, TAU); g.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function makeGlow(size, power) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d');
+  const img = g.createImageData(size, size);
+  const r = size / 2;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const d = Math.hypot(x - r + 0.5, y - r + 0.5) / r;
+    const a = Math.pow(Math.max(0, 1 - d), power);
+    const i = (y * size + x) * 4;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+    img.data[i + 3] = Math.round(255 * a);
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); return t;
+}
+function makeRing(size) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d');
+  const img = g.createImageData(size, size);
+  const r = size / 2, rad = size * 0.365, w = size * 0.028;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const d = Math.hypot(x - r + 0.5, y - r + 0.5);
+    const k = Math.exp(-Math.pow((d - rad) / w, 2)) * 0.85 + Math.exp(-Math.pow((d - rad) / (w * 5), 2)) * 0.30;
+    const i = (y * size + x) * 4;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+    img.data[i + 3] = Math.round(255 * Math.min(1, k));
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); return t;
+}
+const TEX_DOT = makeDot(64, 0.15);
+const TEX_SOFT = makeDot(64, 0.04);
+const TEX_GLOW = makeGlow(128, 2.6);
+const TEX_RING = makeRing(256);
+
+/* ============================ 天空 ============================ */
+(function () {
+  const c = document.createElement('canvas'); c.width = 8; c.height = 512;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 0, 512);
+  grd.addColorStop(0.00, '#05070e');
+  grd.addColorStop(0.28, '#06090f');
+  grd.addColorStop(0.50, '#04070d');
+  grd.addColorStop(0.74, '#010306');
+  grd.addColorStop(1.00, '#000000');
+  g.fillStyle = grd; g.fillRect(0, 0, 8, 512);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  scene.background = t;
+})();
+
+/* ============================ 着色器 ============================ */
+const VERT_PARTICLE = `
+attribute vec4 aRand;
+attribute vec3 aColor;
+attribute float aDelay;
+attribute float aSize;
+uniform float uTime;
+uniform float uReveal;
+uniform float uAlpha;
+uniform float uScale;
+uniform float uPixel;
+uniform float uSizeMul;
+uniform float uSwirl;
+uniform float uMinA;
+varying vec3 vColor;
+varying float vAlpha;
+void main(){
+  float t = clamp((uReveal - aDelay) / max(1.0 - aDelay, 1e-4), 0.0, 1.0);
+  float e = 1.0 - pow(1.0 - t, 3.0);
+  float m = (1.0 - e) * (1.8 + aRand.z * 6.4);
+  float ang = aRand.x * 6.28318 + (1.0 - e) * uSwirl + uTime * (0.12 + aRand.y * 0.22);
+  vec3 off = vec3(cos(ang) * m, (1.0 - e) * (aRand.w * 5.4 - 1.2), sin(ang) * m * 0.78);
+  vec3 pos = position + off;
+
+  float sway = sin(uTime * 0.55 + aRand.y * 12.0 + position.y * 0.4) * (0.012 + position.y * 0.0035);
+  pos.x += sway;
+
+  vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+  gl_Position = projectionMatrix * mv;
+
+  float tw = 0.60 + 0.40 * sin(uTime * 2.15 + aRand.x * 43.0 + aRand.y * 19.0);
+  float grow = 0.42 + 0.58 * e;
+  float sz = aSize * uSizeMul * grow * (1.0 + 0.22 * tw);
+  gl_PointSize = max(1.0, sz * uScale * uPixel / max(-mv.z, 0.5));
+
+  vColor = aColor;
+  vAlpha = uAlpha * (uMinA + (1.0 - uMinA) * e) * (0.55 + 0.45 * tw);
+}
+`;
+
+const VERT_ORTHO = `
+attribute vec4 aRand;
+attribute vec3 aColor;
+attribute float aDelay;
+attribute float aSize;
+uniform float uTime;
+uniform float uReveal;
+uniform float uAlpha;
+uniform float uPixel;
+uniform float uSizeMul;
+uniform float uMinA;
+varying vec3 vColor;
+varying float vAlpha;
+void main(){
+  float t = clamp((uReveal - aDelay) / max(1.0 - aDelay, 1e-4), 0.0, 1.0);
+  float e = 1.0 - pow(1.0 - t, 3.0);
+  vec3 pos = position;
+  pos.x += sin(uTime * 1.7 + aRand.x * 27.0) * (0.9 + aRand.y * 1.5);
+  pos.y += cos(uTime * 1.35 + aRand.z * 33.0) * (0.8 + aRand.w * 1.2);
+  pos.y -= (1.0 - e) * (8.0 + aRand.w * 22.0);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+
+  float tw = 0.55 + 0.45 * sin(uTime * 3.1 + aRand.x * 51.0 + aRand.z * 23.0);
+  float sz = aSize * uSizeMul * (0.30 + 0.70 * e) * (1.0 + 0.45 * tw);
+  gl_PointSize = max(1.0, sz * uPixel);
+
+  vColor = aColor;
+  vAlpha = uAlpha * (uMinA + (1.0 - uMinA) * e) * (0.50 + 0.50 * tw);
+}
+`;
+
+const VERT_SNOW = `
+attribute vec4 aRand;
+attribute vec3 aColor;
+attribute float aSize;
+uniform float uTime;
+uniform float uScale;
+uniform float uPixel;
+uniform float uAlpha;
+varying vec3 vColor;
+varying float vAlpha;
+void main(){
+  float sp = 0.32 + aRand.x * 0.80;
+  float y = mod(aRand.y * 27.0 - uTime * sp, 27.0) - 3.0;
+  float x = (aRand.z - 0.5) * 48.0 + sin(uTime * 0.45 + aRand.x * 9.0) * 1.3;
+  float z = (aRand.w - 0.5) * 34.0 + cos(uTime * 0.31 + aRand.y * 7.0) * 0.9;
+  vec4 mv = modelViewMatrix * vec4(x, y, z, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = max(1.0, aSize * uScale * uPixel / max(-mv.z, 0.5));
+  float tw = 0.55 + 0.45 * sin(uTime * 3.4 + aRand.x * 31.0 + aRand.z * 13.0);
+  vColor = aColor;
+  vAlpha = uAlpha * (0.30 + 0.70 * tw) * smoothstep(-3.0, 0.5, y);
+}
+`;
+
+const FRAG_PARTICLE = `
+uniform sampler2D uMap;
+varying vec3 vColor;
+varying float vAlpha;
+void main(){
+  vec4 tx = texture2D(uMap, gl_PointCoord);
+  float a = tx.a * vAlpha;
+  if (a < 0.002) discard;
+  gl_FragColor = vec4(vColor, a);
+}
+`;
+
+/* ============================ 粒子构建 ============================ */
+const mats = [];
+function particleMat(opts = {}) {
+  const m = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 }, uReveal: { value: opts.reveal != null ? opts.reveal : 0 },
+      uAlpha: { value: 1 }, uScale: { value: 1000 },
+      uPixel: { value: renderer.getPixelRatio() },
+      uSizeMul: { value: opts.sizeMul != null ? opts.sizeMul : 1 },
+      uSwirl: { value: opts.swirl != null ? opts.swirl : 3.4 },
+      uMinA: { value: opts.minA != null ? opts.minA : 0 },
+      uMap: { value: opts.map || TEX_DOT }
+    },
+    vertexShader: opts.ortho ? VERT_ORTHO : VERT_PARTICLE,
+    fragmentShader: FRAG_PARTICLE,
+    transparent: true, blending: opts.blending || THREE.AdditiveBlending, depthWrite: false, depthTest: false
+  });
+  mats.push(m);
+  return m;
+}
+function newSys() { return { pos: [], col: [], rand: [], delay: [], size: [], n: 0 }; }
+function push(sys, x, y, z, col, size, delay) {
+  sys.pos.push(x, y, z);
+  sys.col.push(col[0], col[1], col[2]);
+  sys.rand.push(Math.random(), Math.random(), Math.random(), Math.random());
+  sys.delay.push(delay);
+  sys.size.push(size);
+  sys.n++;
+}
+function toPoints(sys, mat) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sys.pos), 3));
+  g.setAttribute('aColor', new THREE.BufferAttribute(new Float32Array(sys.col), 3));
+  g.setAttribute('aRand', new THREE.BufferAttribute(new Float32Array(sys.rand), 4));
+  g.setAttribute('aDelay', new THREE.BufferAttribute(new Float32Array(sys.delay), 1));
+  g.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(sys.size), 1));
+  const p = new THREE.Points(g, mat);
+  p.frustumCulled = false;
+  return p;
+}
+
+/* ============================ 冷杉 ============================ */
+const TREE = { H: 12.0, R: 4.0, tiers: 16 };
+function treeRadius(y) {
+  const t = Math.max(0, 1 - (y - 0.55) / (TREE.H - 0.55));
+  return Math.max(0.04, TREE.R * t);
+}
+const M = {};
+const sysTree = newSys();
+(function buildTree() {
+  const H = TREE.H, R = TREE.R, tiers = TREE.tiers;
+
+  // 每层：大量短枝笔触，向外放射并下垂，层层叠压
+  for (let i = 0; i < tiers; i++) {
+    const f = i / (tiers - 1);
+    const ty = 0.55 + f * (H - 1.85);
+    const tr = Math.max(0.05, R * Math.pow(1 - f, 1.0));
+    const nStrokes = Math.round(42 + 152 * Math.pow(1 - f, 0.72));
+    for (let s = 0; s < nStrokes; s++) {
+      const a0 = Math.random() * TAU;
+      const rs = tr * rr(0.10, 0.50);
+      const re = tr * rr(0.95, 1.30);
+      const droop = re * rr(0.26, 0.62);
+      const bend = rr(-0.22, 0.22);
+      const baseY = ty + rr(-0.10, 0.16);
+      const cnt = Math.min(56, Math.max(10, Math.round((re - rs) * 30)));
+      for (let k = 0; k < cnt; k++) {
+        const u = clamp01(k / (cnt - 1) + rr(-0.02, 0.02));
+        const rad = rs + (re - rs) * u;
+        const ang = a0 + bend * u;
+        const y = baseY + tr * 0.05 * Math.sin(Math.PI * Math.min(1, u * 0.8)) - droop * Math.pow(u, 1.9);
+        const jr = rr(-1, 1) * 0.013;
+        const jy = rr(-1, 1) * (0.012 + tr * 0.008);
+        const bright = (0.60 + 0.34 * Math.random()) * (0.90 + 0.22 * u) * (Math.random() < 0.16 ? 1.45 : 1.0);
+        push(sysTree, Math.cos(ang) * (rad + jr), y + jy, Math.sin(ang) * (rad + jr),
+          [bright * 0.90, bright * 0.95, bright * 1.06],
+          0.009 + 0.020 * Math.random(), rr(0, 0.34));
+      }
+    }
+    // 层缘少量长枝，形成裙摆外沿
+    for (let s = 0; s < Math.round(6 + 12 * Math.pow(1 - f, 0.5)); s++) {
+      const a0 = Math.random() * TAU;
+      const rs = tr * rr(0.3, 0.7);
+      const re = tr * rr(1.18, 1.52);
+      const droop = re * rr(0.35, 0.70);
+      const cnt = 34;
+      for (let k = 0; k < cnt; k++) {
+        const u = clamp01(k / (cnt - 1) + rr(-0.03, 0.03));
+        const rad = rs + (re - rs) * u;
+        const ang = a0 + rr(-0.1, 0.1) * u;
+        const y = ty + tr * 0.04 - droop * Math.pow(u, 1.7);
+        const bright = (0.34 + 0.44 * Math.random()) * (1 - u * 0.35);
+        push(sysTree, Math.cos(ang) * rad, y + rr(-0.03, 0.03), Math.sin(ang) * rad,
+          [bright * 0.90, bright * 0.95, bright * 1.05],
+          0.007 + 0.014 * Math.random(), rr(0, 0.34));
+      }
+    }
+    // 层缘：连续的波浪形高光边（扇贝状裙边）
+    const ringSeg = Math.round(320 + 220 * Math.pow(1 - f, 0.5));
+    for (let s = 0; s < ringSeg; s++) {
+      const ang = (s / ringSeg) * TAU + i * 0.13;
+      const wob = 1.02 + 0.085 * Math.cos(ang * 7.0 + i * 1.7) + 0.035 * Math.cos(ang * 17.0);
+      const rad = tr * wob;
+      const y = ty - tr * 0.06 + Math.sin(ang * 7.0 + i * 1.7) * tr * 0.035 + rr(-0.02, 0.02);
+      const bright = (0.42 + 0.30 * Math.random()) * (0.85 + 0.25 * Math.pow(1 - f, 0.4));
+      push(sysTree, Math.cos(ang) * rad, y, Math.sin(ang) * rad,
+        [bright * 0.94, bright * 0.97, bright * 1.05],
+        rr(0.007, 0.016), rr(0, 0.34));
+      // 裙边垂丝：把层缘往下拉出纤维，弱化“环”的规整感
+      const dn = 3;
+      for (let d = 0; d < dn; d++) {
+        const v = Math.random();
+        const drop = tr * 0.10 + v * tr * 0.34;
+        const dr = rad * rr(0.96, 1.03);
+        const b2 = (0.30 + 0.30 * Math.random()) * (1 - v * 0.55);
+        push(sysTree, Math.cos(ang + rr(-0.02, 0.02)) * dr, y - drop, Math.sin(ang + rr(-0.02, 0.02)) * dr,
+          [b2 * 0.92, b2 * 0.96, b2 * 1.05], rr(0.006, 0.013), rr(0, 0.34));
+      }
+    }
+  }
+  // 跨层的长扫弧（笔画感）
+  for (let s = 0; s < 34; s++) {
+    const a0 = Math.random() * TAU;
+    const y0 = 2.0 + Math.random() * (H - 3.6);
+    const r0 = treeRadius(y0);
+    const re = r0 * rr(0.62, 1.06);
+    const droop = rr(1.1, 2.4);
+    const bend = rr(-0.30, 0.30);
+    const cnt = 96;
+    for (let k = 0; k < cnt; k++) {
+      const u = k / (cnt - 1);
+      const rad = re * Math.pow(u, 0.85);
+      const ang = a0 + bend * u;
+      const yy = y0 - droop * Math.pow(u, 2.1) + rr(-0.02, 0.02);
+      const bright = (0.42 + 0.34 * Math.random()) * (1 - u * 0.4) * (Math.random() < 0.10 ? 1.5 : 1.0);
+      push(sysTree, Math.cos(ang) * rad, yy, Math.sin(ang) * rad,
+        [bright * 0.92, bright * 0.96, bright * 1.06],
+        rr(0.007, 0.017), rr(0, 0.34));
+    }
+  }
+
+  for (let k = 0; k < 5200; k++) {
+    const v = Math.pow(Math.random(), 0.8);
+    const y = 0.6 + v * (H - 1.5);
+    const rmax = treeRadius(y);
+    const rad = rmax * Math.pow(Math.random(), 0.5) * rr(0.25, 1.0);
+    const ang = Math.random() * TAU;
+    const bright = 0.21 + 0.46 * Math.pow(Math.random(), 1.6);
+    push(sysTree, Math.cos(ang) * rad, y + rr(-0.08, 0.08), Math.sin(ang) * rad,
+      [bright * 0.92, bright * 0.96, bright * 1.08],
+      0.008 + 0.016 * Math.random(), rr(0, 0.42));
+  }
+
+  // 枝端银色细屑
+  for (let k = 0; k < 9000; k++) {
+    const f = Math.pow(Math.random(), 0.7);
+    const y = 0.7 + f * (H - 1.9);
+    const rmax = treeRadius(y);
+    const ang = Math.random() * TAU;
+    const rad = rmax * rr(0.70, 1.30);
+    const bright = 0.32 + 0.60 * Math.random();
+    push(sysTree, Math.cos(ang) * rad, y + rr(-0.24, 0.10), Math.sin(ang) * rad,
+      [bright * 0.88, bright * 0.94, bright * 1.05],
+      0.008 + 0.018 * Math.random(), rr(0, 0.5));
+  }
+
+  // 柔雾
+  for (let k = 0; k < 2000; k++) {
+    const f = Math.pow(Math.random(), 0.9);
+    const y = 0.4 + f * (H - 1.0);
+    const rmax = treeRadius(y);
+    const ang = Math.random() * TAU;
+    const rad = rmax * rr(0.2, 1.12);
+    const b = (0.05 + 0.07 * Math.random()) * Math.min(1, rmax / 1.7);
+    push(sysTree, Math.cos(ang) * rad, y, Math.sin(ang) * rad, [b * 0.9, b * 0.96, b * 1.1],
+      rr(0.22, 0.75), rr(0, 0.5));
+  }
+})();
+
+M.tree = particleMat({ swirl: 3.2, minA: 0.20, map: TEX_DOT });
+scene.add(toPoints(sysTree, M.tree));
+
+/* ============================ 金色花环 ============================ */
+const sysGarland = newSys();
+(function buildGarland() {
+  const H = TREE.H;
+  const N = 2600;
+  for (let i = 0; i < N; i++) {
+    const u = i / N;
+    const y = 0.85 + u * (H - 2.1);
+    const rad = treeRadius(y);
+    const ang = u * TAU * 2.55 + 0.7;
+    const b = 0.38 + 0.42 * Math.pow(Math.random(), 1.6);
+    push(sysGarland, Math.cos(ang) * rad + rr(-0.05, 0.05), y + rr(-0.06, 0.06),
+      Math.sin(ang) * rad + rr(-0.05, 0.05),
+      [1.05 * b, 0.70 * b, 0.30 * b], rr(0.014, 0.032), clamp01(u * 0.92 + rr(0, 0.08)));
+    if (Math.random() < 0.12) {
+      push(sysGarland, Math.cos(ang) * rad, y, Math.sin(ang) * rad,
+        [0.95 * b, 0.76 * b, 0.44 * b], rr(0.045, 0.11), clamp01(u * 0.92));
+    }
+  }
+})();
+M.garland = particleMat({ swirl: 2.4, map: TEX_DOT });
+scene.add(toPoints(sysGarland, M.garland));
+
+/* ============================ 蓝色小灯 ============================ */
+const sysBulbs = newSys();
+(function buildBulbs() {
+  const H = TREE.H;
+  for (let i = 0; i < 78; i++) {
+    const f = Math.pow(Math.random(), 0.62);
+    const y = 1.1 + f * (H - 2.2);
+    const rad = treeRadius(y) * rr(0.90, 1.18);
+    const ang = Math.random() * TAU;
+    const x = Math.cos(ang) * rad, z = Math.sin(ang) * rad;
+    push(sysBulbs, x, y, z, [0.50, 0.82, 1.0], 0.032, rr(0, 0.5));
+    push(sysBulbs, x, y, z, [0.30, 0.55, 0.86], 0.018, rr(0, 0.5));
+    push(sysBulbs, x, y, z, [0.34, 0.64, 0.98], rr(0.14, 0.30), rr(0, 0.5));
+  }
+})();
+M.bulbs = particleMat({ swirl: 2.0, map: TEX_GLOW });
+scene.add(toPoints(sysBulbs, M.bulbs));
+
+/* ============================ 红球挂饰 ============================ */
+const sysOrnBall = newSys();
+const sysOrn = newSys();
+(function buildOrnaments() {
+  const H = TREE.H;
+  const count = 27;
+  for (let i = 0; i < count; i++) {
+    const f = Math.pow(Math.random(), 0.55) * 0.94 + 0.03;
+    const y = 1.1 + f * (H - 2.4);
+    const rad = treeRadius(y) * rr(0.85, 1.10);
+    const ang = Math.random() * TAU;
+    const x = Math.cos(ang) * rad, z = Math.sin(ang) * rad;
+    const delay = clamp01(i / count * 0.85 + rr(0, 0.1));
+    const ringR = 0.26 + rr(-0.02, 0.03), tube = 0.062;
+    // 深酒红球体（正片叠底般的实心圆片，压暗树体）
+    push(sysOrnBall, x, y, z, [0.32, 0.022, 0.058], ringR * 1.72, delay);
+    // 球缘亮环
+    for (let k = 0; k < 76; k++) {
+      const t1 = Math.random() * TAU, t2 = Math.random() * TAU;
+      const p = ringR + tube * Math.cos(t2);
+      const b = 0.62 + 0.50 * Math.random();
+      push(sysOrn, x + Math.cos(t1) * p, y + tube * Math.sin(t2) * 1.7, z + Math.sin(t1) * p,
+        [1.0 * b, 0.15 * b, 0.20 * b], rr(0.009, 0.019), delay);
+    }
+    // 球外柔光
+    push(sysOrn, x, y, z, [0.38, 0.06, 0.10], ringR * 2.9, delay);
+    push(sysOrn, x, y, z, [0.75, 0.20, 0.24], rr(0.10, 0.16), delay);
+  }
+})();
+const ornBallMat = particleMat({ swirl: 2.2, map: TEX_DOT, blending: THREE.NormalBlending });
+const ornBall = toPoints(sysOrnBall, ornBallMat);
+ornBall.renderOrder = 8;
+scene.add(ornBall);
+M.ornBall = ornBallMat;
+M.orn = particleMat({ swirl: 2.2, map: TEX_DOT });
+const ornPts = toPoints(sysOrn, M.orn);
+ornPts.renderOrder = 9;
+scene.add(ornPts);
+
+/* ============================ 树干 ============================ */
+const sysTrunk = newSys();
+(function buildTrunk() {
+  for (let s = 0; s < 44; s++) {
+    const ang = Math.random() * TAU;
+    const baseR = rr(0.10, 0.34);
+    for (let k = 0; k < 16; k++) {
+      const y = k / 16 * rr(0.95, 1.28);
+      const rad = baseR * (1 - y * 0.25) + rr(-0.02, 0.02);
+      const b = 0.35 + 0.55 * Math.random();
+      push(sysTrunk, Math.cos(ang + rr(-0.05, 0.05)) * rad, y, Math.sin(ang) * rad,
+        [0.85 * b, 0.44 * b, 0.16 * b], rr(0.012, 0.030), y);
+    }
+  }
+  for (let k = 0; k < 480; k++) {
+    const y = Math.random() * 1.1;
+    const ang = Math.random() * TAU, rad = rr(0.08, 0.36);
+    const b = 0.18 + 0.40 * Math.random();
+    push(sysTrunk, Math.cos(ang) * rad, y, Math.sin(ang) * rad,
+      [0.9 * b, 0.45 * b, 0.15 * b], rr(0.008, 0.020), y);
+  }
+})();
+M.trunk = particleMat({ swirl: 1.2, map: TEX_DOT });
+scene.add(toPoints(sysTrunk, M.trunk));
+
+/* ============================ 星顶 ============================ */
+const STAR_Y = 12.35;
+const sysStar = newSys();
+(function buildStar() {
+  const outer = 1.22, inner = 0.50;
+  const verts = [];
+  for (let i = 0; i < 10; i++) {
+    const ang = -Math.PI / 2 + i * Math.PI / 5;
+    const r = (i % 2 === 0) ? outer : inner;
+    verts.push([Math.cos(ang) * r, Math.sin(ang) * r]);
+  }
+  for (let i = 0; i < 10; i++) {
+    const a = verts[i], b = verts[(i + 1) % 10];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const cnt = Math.round(len * 150);
+    for (let k = 0; k < cnt; k++) {
+      const u = k / cnt;
+      const x = lerp(a[0], b[0], u) + rr(-1, 1) * 0.014;
+      const y = lerp(a[1], b[1], u) + rr(-1, 1) * 0.014;
+      const b0 = 0.70 + 0.36 * Math.random();
+      push(sysStar, x, STAR_Y + y, rr(-0.02, 0.02), [b0, b0, b0 * 1.02], rr(0.010, 0.026), rr(0, 0.28));
+    }
+  }
+  // 实心填充
+  const inside = (px, py) => {
+    let c = false;
+    for (let i = 0, j = 9; i < 10; j = i++) {
+      const xi = verts[i][0], yi = verts[i][1], xj = verts[j][0], yj = verts[j][1];
+      if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi)) c = !c;
+    }
+    return c;
+  };
+  let tries = 0;
+  while (sysStar.n < 2600 && tries < 60000) {
+    tries++;
+    const px = rr(-outer, outer), py = rr(-outer, outer);
+    if (!inside(px, py)) continue;
+    const b0 = 0.55 + 0.45 * Math.random();
+    push(sysStar, px, STAR_Y + py, rr(-0.06, 0.06), [b0, b0 * 1.02, b0 * 1.08],
+      rr(0.009, 0.022), rr(0, 0.28));
+  }
+  for (let k = 0; k < 620; k++) {
+    const ang = Math.random() * TAU, rad = Math.pow(Math.random(), 2) * 0.30;
+    push(sysStar, Math.cos(ang) * rad, STAR_Y + Math.sin(ang) * rad, 0,
+      [0.95, 0.97, 1.0], rr(0.012, 0.040), rr(0, 0.3));
+  }
+})();
+M.star = particleMat({ swirl: 1.6, map: TEX_DOT });
+scene.add(toPoints(sysStar, M.star));
+
+/* 星芒与光环 */
+const starGlowMat = new THREE.SpriteMaterial({
+  map: TEX_GLOW, transparent: true, blending: THREE.AdditiveBlending,
+  depthWrite: false, depthTest: false, color: 0xdfeaff, opacity: 0
+});
+const starGlow = new THREE.Sprite(starGlowMat);
+starGlow.position.set(0, STAR_Y, 0);
+starGlow.scale.set(5.2, 5.2, 1);
+scene.add(starGlow);
+
+const haloMat = new THREE.MeshBasicMaterial({
+  map: TEX_RING, transparent: true, blending: THREE.AdditiveBlending,
+  depthWrite: false, depthTest: false, side: THREE.DoubleSide, color: 0xcfe2ff, opacity: 0
+});
+const halo = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 3.4), haloMat);
+halo.position.set(0, STAR_Y - 0.55, 0.35);
+halo.rotation.z = -0.05;
+scene.add(halo);
+
+/* ============================ 落雪 ============================ */
+const snowMat = new THREE.ShaderMaterial({
+  uniforms: { uTime: { value: 0 }, uScale: { value: 1000 }, uPixel: { value: renderer.getPixelRatio() }, uAlpha: { value: 0 } },
+  vertexShader: VERT_SNOW, fragmentShader: FRAG_PARTICLE,
+  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false
+});
+mats.push(snowMat);
+(function buildSnow() {
+  const s = { pos: [], col: [], rand: [], size: [] };
+  for (let i = 0; i < 3200; i++) {
+    s.pos.push(0, 0, 0);
+    const b = 0.45 + 0.55 * Math.random();
+    s.col.push(b * 0.82, b * 0.88, b);
+    s.rand.push(Math.random(), Math.random(), Math.random(), Math.random());
+    s.size.push(rr(0.009, 0.028));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(s.pos), 3));
+  g.setAttribute('aColor', new THREE.BufferAttribute(new Float32Array(s.col), 3));
+  g.setAttribute('aRand', new THREE.BufferAttribute(new Float32Array(s.rand), 4));
+  g.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(s.size), 1));
+  const p = new THREE.Points(g, snowMat); p.frustumCulled = false; scene.add(p);
+})();
+
+/* 近景虚焦雪花 */
+const flakeMat = particleMat({ swirl: 0, map: TEX_GLOW, reveal: 1, minA: 1 });
+flakeMat.uniforms.uAlpha.value = 0.0;
+(function () {
+  const s = newSys();
+  for (let i = 0; i < 24; i++) {
+    const ang = Math.random() * TAU, rad = rr(2.2, 9.0);
+    push(s, Math.cos(ang) * rad, rr(4, 13), rr(8, 15), [0.78, 0.84, 1.0], rr(0.22, 0.55), 0);
+  }
+  scene.add(toPoints(s, flakeMat));
+})();
+
+/* ============================ 极光 ============================ */
+const auroraMat = new THREE.ShaderMaterial({
+  uniforms: { uTime: { value: 0 }, uAlpha: { value: 0 } },
+  vertexShader: `varying vec2 vUv;
+    void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: `
+    uniform float uTime; uniform float uAlpha;
+    varying vec2 vUv;
+    float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float vnoise(vec2 p){
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      float a = hash21(i), b = hash21(i + vec2(1.0, 0.0));
+      float c = hash21(i + vec2(0.0, 1.0)), d = hash21(i + vec2(1.0, 1.0));
+      return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    }
+    float fbm(vec2 p){
+      float v = 0.0, a = 0.55;
+      for (int i = 0; i < 5; i++){ v += a * vnoise(p); p = p * 2.03 + vec2(31.1, 17.7); a *= 0.5; }
+      return v;
+    }
+    void main(){
+      float x = vUv.x, y = vUv.y, t = uTime;
+
+      // 帘幕上沿，随 x 起伏
+      float topEdge = 0.70 + 0.06 * sin(x * 4.6 + 1.2) + 0.045 * fbm(vec2(x * 3.1, 7.3));
+      // 主体范围：上沿切齐、下方渐隐
+      float body = smoothstep(topEdge, topEdge - 0.26, y) * smoothstep(0.015, 0.12, y);
+
+      // 竖向丝缕
+      float rays = fbm(vec2(x * 34.0, y * 2.1 + t * 0.045));
+      float rays2 = vnoise(vec2(x * 300.0, y * 7.0 - t * 0.07));
+      float fine = pow(max(rays * 0.52 + rays2 * 0.86 - 0.16, 0.0), 1.70);
+
+      // 亮带（帘幕中部的强光）
+      float bandY = 0.385 + 0.07 * fbm(vec2(x * 2.0, 2.0)) + 0.015 * sin(t * 0.05);
+      float band = exp(-pow((y - bandY) / (0.10 + 0.05 * fbm(vec2(x * 4.4, 5.0))), 2.0));
+
+      // 帘幕块团
+      float shape = fbm(vec2(x * 3.4 + t * 0.012, y * 1.65));
+      float curtain = pow(max(shape * 1.22 - 0.42, 0.0), 1.05);
+
+      float a = body * curtain * (0.60 + 1.55 * band) * (0.30 + 1.60 * fine);
+
+      vec3 cDeep = vec3(0.045, 0.175, 0.215);
+      vec3 cMid = vec3(0.06, 0.46, 0.34);
+      vec3 cBright = vec3(0.42, 0.98, 0.62);
+      vec3 cTop = vec3(0.26, 0.20, 0.50);
+      vec3 col = mix(cDeep, cMid, clamp(a * 2.3, 0.0, 1.0));
+      col = mix(col, cBright, clamp(band * fine * 2.5 + curtain * fine * 0.20, 0.0, 1.0));
+      col += cTop * smoothstep(topEdge - 0.06, topEdge + 0.14, y) * 0.30;
+
+      // 极光上的细小星点
+      vec2 gq = vec2(x * 260.0, y * 150.0); vec2 gp = floor(gq); vec2 gf = fract(gq) - 0.5;
+      float hs = hash21(gp);
+      float tw = step(0.978, hs) * exp(-dot(gf, gf) * 9.0) * (0.6 + 0.4 * sin(t * 1.6 + hs * 47.0));
+      col += vec3(0.86, 0.93, 1.0) * tw * 0.55;
+
+      float alpha = clamp(a + tw * 0.55, 0.0, 1.0) * uAlpha;
+      gl_FragColor = vec4(col, alpha);
+    }
+  `,
+  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false
+});
+const aurora = new THREE.Mesh(new THREE.PlaneGeometry(200, 52, 1, 1), auroraMat);
+aurora.position.set(0, 22, -84);
+aurora.renderOrder = -3;
+scene.add(aurora);
+
+/* ============================ 雪山 ============================ */
+function buildRidge(z, amp, base, color, seed) {
+  const seg = 240, x0 = -110, x1 = 110;
+  const pos = [], idx = [];
+  for (let i = 0; i <= seg; i++) {
+    const x = x0 + (x1 - x0) * (i / seg);
+    let h = base
+      + amp * (0.55 * Math.sin(x * 0.070 + seed) + 0.30 * Math.sin(x * 0.158 + seed * 2.3)
+        + 0.14 * Math.sin(x * 0.41 + seed * 1.7))
+      + amp * 0.20 * Math.abs(Math.sin(x * 0.052 + seed * 3.1))
+      + amp * 0.10 * Math.abs(Math.sin(x * 0.20 + seed));
+    pos.push(x, h, z, x, -14, z);
+    if (i < seg) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setIndex(idx);
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity: 0, depthWrite: false, depthTest: false, side: THREE.DoubleSide
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -2;
+  return mesh;
+}
+const mountFar = buildRidge(-50, 6.2, -1.8, 0x030a11, 1.2);
+const mountNear = buildRidge(-38, 3.4, -2.6, 0x000102, 3.7);
+scene.add(mountFar, mountNear);
+
+/* 地面柔光 */
+const groundGlow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+  map: TEX_GLOW, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  depthTest: false, color: 0x93a9c9, opacity: 0.13
+}));
+groundGlow.rotation.x = -Math.PI / 2;
+groundGlow.position.set(0, 0.02, 0);
+groundGlow.scale.set(10, 10, 1);
+groundGlow.renderOrder = -1;
+scene.add(groundGlow);
+
+/* ============================ 粒子手写字 ============================ */
+const GREETING = { cx: 0.805, cy: 0.405, w: 0.335 };
+const GREETING_P = { cx: 0.635, cy: 0.126, w: 0.46 };
+const greet = { base: [], inkW: 1, inkH: 1, ready: false, mat: null, points: null };
+
+async function buildGreeting() {
+  try { await document.fonts.load('400 200px "Great Vibes"'); } catch (e) { }
+  const cw = 1500, ch = 460;
+  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, cw, ch);
+  g.font = '400 250px "Great Vibes", "Segoe Script", cursive';
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
+  g.fillText('Merry Christmas', cw / 2, ch / 2);
+
+  const data = g.getImageData(0, 0, cw, ch).data;
+  const pts = [];
+  let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+  for (let y = 0; y < ch; y += 3) {
+    for (let x = 0; x < cw; x += 3) {
+      const a = data[(y * cw + x) * 4];
+      if (a > 58) {
+        pts.push(x, y, a / 255);
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+    }
+  }
+  const inkW = maxX - minX, inkH = maxY - minY;
+
+  const sys = newSys();
+  const nx = [], ny = [];
+  for (let i = 0; i < pts.length; i += 3) {
+    const px = pts[i], py = pts[i + 1], pa = pts[i + 2];
+    const x = (px - minX) / inkW;
+    const y = (py - minY) / inkH;
+    const b = 0.34 + 0.62 * Math.pow(pa, 0.7);
+    const delay = clamp01(Math.pow(x, 0.9) * 0.93 + rr(0, 0.05));
+    nx.push(x); ny.push(y);
+    sys.pos.push(0, 0, 0);
+    sys.col.push(1.0 * b, 0.80 * b, 0.50 * b);
+    sys.rand.push(Math.random(), Math.random(), Math.random(), Math.random());
+    sys.delay.push(delay);
+    sys.size.push(1.15 + 0.95 * Math.random());
+  }
+  greet.base = { x: nx, y: ny };
+  greet.inkW = inkW; greet.inkH = inkH;
+
+  const mat = particleMat({ ortho: true, map: TEX_DOT, minA: 0.0, sizeMul: 1.0 });
+  mat.uniforms.uAlpha.value = 0.95;
+  greet.mat = mat;
+  M.greet = mat;
+  const p = toPoints(sys, mat);
+  p.frustumCulled = false;
+  greet.points = p;
+  overlay.add(p);
+  greet.ready = true;
+  layoutGreeting();
+}
+
+function gr() { return (W / Hh < 1) ? GREETING_P : GREETING; }
+
+function layoutGreeting() {
+  if (!greet.ready) return;
+  const G = gr();
+  const pos = greet.points.geometry.getAttribute('position');
+  const targetW = G.w * W;
+  const targetH = targetW * (greet.inkH / greet.inkW);
+  for (let i = 0; i < pos.count; i++) {
+    pos.setXY(i,
+      G.cx * W + (greet.base.x[i] - 0.5) * targetW,
+      G.cy * Hh + (greet.base.y[i] - 0.5) * targetH);
+  }
+  pos.needsUpdate = true;
+}
+
+/* 笔尖光点 */
+const cursorMat = new THREE.SpriteMaterial({
+  map: TEX_GLOW, transparent: true, blending: THREE.AdditiveBlending,
+  depthWrite: false, color: 0xffd8a0, opacity: 0
+});
+const cursorSprite = new THREE.Sprite(cursorMat);
+cursorSprite.position.set(0, 0, 1);
+overlay.add(cursorSprite);
+
+/* ============================ 时间轴 ============================ */
+const T = {
+  uiIn: 0.9,
+  treeMorph: [1.4, 6.9],
+  garland: [6.1, 7.9],
+  bulbs: [7.5, 8.6],
+  orn: [8.3, 9.9],
+  trunk: [9.4, 10.5],
+  star: [10.3, 11.4],
+  halo: [10.85, 13.6],
+  aurora: [11.85, 14.6],
+  greet: [13.5, 16.6]
+};
+
+const CODE_LINES = [
+  '// Christmas Eve',
+  'const tree = new Pine();',
+  '',
+  'const wind = dust.drift();',
+  'await wind.rise();',
+  'silver.grow(tree);',
+  'gold.weave(garland);',
+  '',
+  'blue.light(bulbs);',
+  'ruby.hang(ornaments);',
+  'copper.grow(trunk);',
+  'tree.tip = star();',
+  'sky.wake(aurora);',
+  'dust.write(greeting);'
+];
+const LINE_AT = [1.5, 2.4, 3.2, 3.85, 4.6, 5.4, 6.2, 7.0, 7.55, 8.35, 9.45, 10.45, 12.1, 13.5];
+const LINE_DUR = 0.24;
+
+const codeEl = $('#code');
+const lineEls = [];
+CODE_LINES.forEach((txt, i) => {
+  const div = document.createElement('div'); div.className = 'ln';
+  const no = document.createElement('span'); no.className = 'no';
+  no.textContent = String(i + 1).padStart(2, '0');
+  const src = document.createElement('span'); src.className = 'src';
+  div.appendChild(no); div.appendChild(src);
+  codeEl.appendChild(div);
+  lineEls.push({ div, src, txt, shown: -1 });
+});
+function updateCode(t) {
+  for (let i = 0; i < LINE_AT.length; i++) {
+    const at = LINE_AT[i], el = lineEls[i];
+    const local = (t - at) / LINE_DUR;
+    const n = local <= 0 ? 0 : Math.min(el.txt.length, Math.floor(local * el.txt.length + 0.6));
+    if (n !== el.shown) { el.src.textContent = el.txt.slice(0, n); el.shown = n; }
+    el.div.classList.toggle('on', t >= at);
+    el.div.classList.toggle('cur', t >= at && t < at + LINE_DUR + 0.15);
+  }
+}
+
+/* ============================ 声音 ============================ */
+let audioCtx = null, master = null, padGain = null, muted = true;
+const btnSound = $('#btnSound');
+function initAudio() {
+  if (audioCtx) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  audioCtx = new AC();
+  master = audioCtx.createGain();
+  master.gain.value = 0;
+  master.connect(audioCtx.destination);
+
+  const nb = audioCtx.createBuffer(1, audioCtx.sampleRate * 2, audioCtx.sampleRate);
+  const d = nb.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3; }
+  const src = audioCtx.createBufferSource(); src.buffer = nb; src.loop = true;
+  const lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380;
+  padGain = audioCtx.createGain(); padGain.gain.value = 0.05;
+  src.connect(lp); lp.connect(padGain); padGain.connect(master);
+  src.start();
+}
+function bell(delay, freq, gain, dur) {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime + delay;
+  const o = audioCtx.createOscillator(); o.type = 'sine'; o.frequency.value = freq;
+  const o2 = audioCtx.createOscillator(); o2.type = 'sine'; o2.frequency.value = freq * 2.35;
+  const g = audioCtx.createGain(); const g2 = audioCtx.createGain();
+  o.connect(g); o2.connect(g2); g.connect(master); g2.connect(master);
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.linearRampToValueAtTime(gain, now + 0.07);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  g2.gain.setValueAtTime(0.0001, now);
+  g2.gain.linearRampToValueAtTime(gain * 0.35, now + 0.05);
+  g2.gain.exponentialRampToValueAtTime(0.0001, now + dur * 0.55);
+  o.start(now); o2.start(now); o.stop(now + dur + 0.3); o2.stop(now + dur + 0.3);
+}
+function scheduleChimes(fromT) {
+  if (!audioCtx) return;
+  const marks = [[2.3, 659], [6.3, 587], [7.7, 523], [9.0, 659], [10.6, 784], [12.2, 587], [14.0, 698], [15.7, 880]];
+  marks.forEach(([mt, f]) => { if (mt > fromT + 0.1) bell(mt - fromT, f, 0.085, 1.9); });
+}
+btnSound.addEventListener('click', () => {
+  initAudio();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  muted = !muted;
+  master.gain.cancelScheduledValues(audioCtx.currentTime);
+  master.gain.linearRampToValueAtTime(muted ? 0 : 1, audioCtx.currentTime + 0.4);
+  btnSound.textContent = muted ? '轻点开声' : '静音';
+  btnSound.classList.toggle('dim', muted);
+  if (!muted) scheduleChimes(timeNowSec);
+});
+
+/* ============================ 后期辉光 ============================ */
+let rtScene, rtA, rtB, brightMat, blurMat, copyMat, addMat, quadScene, quadCam, quad;
+const quadGeo = new THREE.PlaneGeometry(2, 2);
+function initPost(w, h, pr) {
+  quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const type = renderer.capabilities.isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType;
+  const opts = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type, format: THREE.RGBAFormat, depthBuffer: false };
+  if (rtScene) { rtScene.dispose(); rtA.dispose(); rtB.dispose(); }
+  rtScene = new THREE.WebGLRenderTarget(Math.max(2, Math.floor(w * pr)), Math.max(2, Math.floor(h * pr)),
+    { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type, format: THREE.RGBAFormat, depthBuffer: true });
+  rtScene.texture.colorSpace = THREE.SRGBColorSpace;
+  const bw = Math.max(2, Math.floor(w * pr * 0.45)), bh = Math.max(2, Math.floor(h * pr * 0.45));
+  rtA = new THREE.WebGLRenderTarget(bw, bh, opts);
+  rtB = new THREE.WebGLRenderTarget(bw, bh, opts);
+
+  const VS = 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  brightMat = new THREE.ShaderMaterial({
+    uniforms: { tD: { value: null }, thr: { value: 0.24 } },
+    vertexShader: VS,
+    fragmentShader: `uniform sampler2D tD; uniform float thr; varying vec2 v;
+      void main(){ vec4 c = texture2D(tD, v); float l = dot(c.rgb, vec3(0.30,0.59,0.11));
+      float k = max(l - thr, 0.0) / max(l, 1e-4); gl_FragColor = vec4(c.rgb * k, 1.0); }`,
+    depthTest: false, depthWrite: false
+  });
+  blurMat = new THREE.ShaderMaterial({
+    uniforms: { tD: { value: null }, dir: { value: new THREE.Vector2(1, 0) } },
+    vertexShader: VS,
+    fragmentShader: `uniform sampler2D tD; uniform vec2 dir; varying vec2 v;
+      void main(){ vec4 s = vec4(0.0); float ws = 0.0;
+      for (int i = -4; i <= 4; i++){ float w = 1.0 - abs(float(i)) * 0.17; s += texture2D(tD, v + dir * float(i)) * w; ws += w; }
+      gl_FragColor = s / ws; }`,
+    depthTest: false, depthWrite: false
+  });
+  copyMat = new THREE.ShaderMaterial({
+    uniforms: { tD: { value: null } },
+    vertexShader: VS,
+    fragmentShader: 'uniform sampler2D tD; varying vec2 v; void main(){ gl_FragColor = texture2D(tD, v); }',
+    depthTest: false, depthWrite: false
+  });
+  addMat = new THREE.ShaderMaterial({
+    uniforms: { tD: { value: null }, k: { value: 0.8 } },
+    vertexShader: VS,
+    fragmentShader: 'uniform sampler2D tD; uniform float k; varying vec2 v; void main(){ vec4 c = texture2D(tD, v); gl_FragColor = vec4(c.rgb * k, 1.0); }',
+    transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false
+  });
+
+  quadScene = new THREE.Scene();
+  quad = new THREE.Mesh(quadGeo, copyMat);
+  quad.frustumCulled = false;
+  quadScene.add(quad);
+}
+function blit(mat, target) {
+  quad.material = mat;
+  renderer.setRenderTarget(target);
+  renderer.clear();
+  renderer.render(quadScene, quadCam);
+}
+
+/* ============================ 尺寸 ============================ */
+let W = 1, Hh = 1, PR = 1;
+function resize() {
+  W = window.innerWidth; Hh = window.innerHeight;
+  PR = Math.min(window.devicePixelRatio || 1, 2);
+  renderer.setPixelRatio(PR);
+  renderer.setSize(W, Hh, false);
+  camera.aspect = W / Hh;
+  camera.updateProjectionMatrix();
+  ortho.left = 0; ortho.right = W; ortho.top = 0; ortho.bottom = Hh;
+  ortho.updateProjectionMatrix();
+
+  const scale = Hh / (2 * Math.tan((FOV * Math.PI / 180) / 2));
+  for (const m of mats) {
+    if (m.uniforms.uScale) m.uniforms.uScale.value = scale;
+    if (m.uniforms.uPixel) m.uniforms.uPixel.value = PR;
+  }
+  snowMat.uniforms.uScale.value = scale;
+  snowMat.uniforms.uPixel.value = PR;
+
+  layoutGreeting();
+}
+
+/* ============================ 主循环 ============================ */
+let t0 = performance.now();
+function timeNowSec() { return FROZEN !== null ? FROZEN : (performance.now() - t0) / 1000; }
+
+const uiEl = $('#ui');
+const btnReplay = $('#btnReplay');
+btnReplay.addEventListener('click', () => {
+  t0 = performance.now();
+  lineEls.forEach(l => { l.src.textContent = ''; l.shown = -1; l.div.classList.remove('on', 'cur'); });
+  if (audioCtx && !muted) scheduleChimes(0);
+});
+
+function renderFrame() {
+  const t = timeNowSec();
+  for (const m of mats) if (m.uniforms.uTime) m.uniforms.uTime.value = t;
+
+  const portrait = W / Hh < 1;
+  camera.position.set(
+    Math.sin(t * 0.055) * 0.30,
+    CAM_Y * (portrait ? 0.96 : 1) + Math.sin(t * 0.08) * 0.11,
+    CAM_DIST * (portrait ? 1.14 : 1)
+  );
+  camera.lookAt(0.05, CAM_Y * (portrait ? 0.96 : 1) - 0.02, 0);
+  camera.updateMatrixWorld();
+
+  M.tree.uniforms.uReveal.value = clamp01((t - T.treeMorph[0]) / (T.treeMorph[1] - T.treeMorph[0]));
+  M.tree.uniforms.uAlpha.value = smooth(0.4, 2.6, t) * 1.30;
+
+  M.garland.uniforms.uReveal.value = clamp01((t - T.garland[0]) / (T.garland[1] - T.garland[0]));
+  M.garland.uniforms.uAlpha.value = smooth(T.garland[0], T.garland[0] + 0.8, t);
+
+  M.bulbs.uniforms.uReveal.value = clamp01((t - T.bulbs[0]) / (T.bulbs[1] - T.bulbs[0]));
+  M.bulbs.uniforms.uAlpha.value = smooth(T.bulbs[0], T.bulbs[0] + 0.7, t);
+
+  M.orn.uniforms.uReveal.value = clamp01((t - T.orn[0]) / (T.orn[1] - T.orn[0]));
+  M.orn.uniforms.uAlpha.value = smooth(T.orn[0], T.orn[0] + 0.8, t);
+  M.ornBall.uniforms.uReveal.value = M.orn.uniforms.uReveal.value;
+  M.ornBall.uniforms.uAlpha.value = M.orn.uniforms.uAlpha.value;
+
+  M.trunk.uniforms.uReveal.value = clamp01((t - T.trunk[0]) / (T.trunk[1] - T.trunk[0]));
+  M.trunk.uniforms.uAlpha.value = smooth(T.trunk[0], T.trunk[0] + 0.7, t);
+
+  M.star.uniforms.uReveal.value = clamp01((t - T.star[0]) / (T.star[1] - T.star[0]));
+  M.star.uniforms.uAlpha.value = smooth(T.star[0], T.star[0] + 0.6, t);
+
+  snowMat.uniforms.uAlpha.value = smooth(0.2, 2.2, t) * 0.95;
+  flakeMat.uniforms.uAlpha.value = smooth(0.6, 3.2, t) * 0.10;
+
+  starGlowMat.opacity = smooth(T.star[0], T.star[1], t) * (0.95 + 0.22 * Math.sin(t * 2.4));
+
+  const hp = clamp01((t - T.halo[0]) / (T.halo[1] - T.halo[0]));
+  const hs = hp <= 0 ? 0.5 : 0.5 + 0.9 * Math.pow(hp, 0.5);
+  const ho = hp <= 0 ? 0 : Math.sin(Math.min(1, hp * 1.9) * Math.PI * 0.5) * (1 - Math.pow(hp, 2.0)) * 0.9;
+  halo.scale.set(hs, hs, 1);
+  halo.material.opacity = ho;
+
+  auroraMat.uniforms.uTime.value = t;
+  auroraMat.uniforms.uAlpha.value = smooth(T.aurora[0], T.aurora[1], t) * 1.05;
+  mountFar.material.opacity = smooth(T.aurora[0] + 0.6, T.aurora[1] + 0.5, t);
+  mountNear.material.opacity = smooth(T.aurora[0] + 1.2, T.aurora[1] + 0.7, t);
+
+  if (greet.mat) {
+    const gp = clamp01((t - T.greet[0]) / (T.greet[1] - T.greet[0]));
+    greet.mat.uniforms.uReveal.value = gp;
+    greet.mat.uniforms.uAlpha.value = 1.0;
+    if (gp > 0.02 && gp < 1) {
+      const G = gr();
+      const fx = Math.pow(gp, 0.95);
+      cursorSprite.position.set(
+        (G.cx - 0.5) * W + (fx - 0.5) * G.w * W * 1.04,
+        G.cy * Hh + Math.sin(fx * 9.0) * Hh * 0.012,
+        1);
+      cursorSprite.scale.setScalar(Math.min(W, Hh) * 0.055);
+      cursorMat.opacity = 0.62 * Math.sin(gp * Math.PI);
+    } else {
+      cursorMat.opacity = 0;
+    }
+  }
+
+  renderer.setRenderTarget(null);
+  renderer.clear();
+  renderer.render(scene, camera);
+  renderer.clearDepth();
+  renderer.render(overlay, ortho);
+}
+
+/* ============================ 启动 ============================ */
+resize();
+window.addEventListener('resize', resize);
+
+(async () => {
+  await buildGreeting();
+  t0 = performance.now();
+  uiEl.classList.add('in');
+  function loop() {
+    const t = timeNowSec();
+    renderFrame();
+    updateCode(t);
+    requestAnimationFrame(loop);
+  }
+  loop();
+})();
+
+window.noel = {
+  setTime: (v) => { t0 = performance.now() - v * 1000; },
+  T, M, scene, camera
+};
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
